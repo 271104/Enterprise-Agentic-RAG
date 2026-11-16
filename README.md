@@ -2,6 +2,10 @@
 
 A reference implementation of a document question-answering service using FastAPI, LangGraph, NeMo Guardrails, Portkey, Groq, Gemini embeddings, Qdrant, and FlashRank. It includes a Streamlit chat UI and an evaluation UI. This repository is an engineering example; it has not been independently assessed or certified for production use.
 
+## License
+
+This project is licensed under the MIT License. See [LICENSE](LICENSE) for the full text.
+
 ## Problem statement
 
 Teams need a way to retrieve relevant passages from a document collection and use them as context for generated answers. This project demonstrates a small local ingestion flow and a service-backed retrieval flow, with a simple guardrails gate and evaluation tooling.

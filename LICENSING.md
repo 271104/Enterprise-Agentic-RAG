@@ -1,5 +1,5 @@
-# Licensing status
+# Licensing
 
-No project license is included yet. The repository contains source code and bundled documents with different or unverified provenance. Maintainers should inventory the source-code authorship and document redistribution rights before selecting a license or publishing a release. Until then, do not claim that the repository or bundled corpus is open source or freely redistributable.
+The source code in this repository is licensed under the MIT License. See [LICENSE](./LICENSE) for the full text.
 
-The synthetic noisy corpus is described in `DATA/noisy_data/README.txt`; that description does not establish rights for the separate `DATA/true_data/` files or for any bundled derived content.
+This license covers the project code and documentation in the repository. Separate dataset files under `DATA/` may carry their own provenance and redistribution terms; review those files before broad reuse or publication.
