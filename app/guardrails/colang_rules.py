@@ -182,11 +182,14 @@ rails:
 """
 
 
-def build_yaml_content(threshold: float) -> str:
-    """Render the rails YAML with the given embedding similarity threshold."""
+def build_yaml_content(threshold: float, search_provider: str | None = None) -> str:
+    """Render the rails YAML with the given similarity threshold and optional search provider."""
     if not 0 < threshold < 1:
         raise ValueError("Guardrail similarity thresholds must be between 0 and 1")
-    return YAML_CONTENT_TEMPLATE.format(threshold=threshold, fallback=FALLBACK_INTENT)
+    content = YAML_CONTENT_TEMPLATE.format(threshold=threshold, fallback=FALLBACK_INTENT)
+    if search_provider:
+        content += f"\ncore:\n  embedding_search_provider:\n    name: {search_provider}\n"
+    return content
 
 
 # Canned replies of the blocking/handled flows above. A guard response equal to one of

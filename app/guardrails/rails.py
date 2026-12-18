@@ -23,11 +23,18 @@ GUARD_UNAVAILABLE_RESPONSE = (
 def _build_rails(threshold: float, llm):
     from nemoguardrails import LLMRails, RailsConfig
 
+    from app.guardrails import exact_index
+
+    # Without annoy (no prebuilt wheels; needs a C++ compiler) use an exact numpy index.
+    provider = None if exact_index.annoy_available() else exact_index.PROVIDER_NAME
     config = RailsConfig.from_content(
         colang_content=COLANG_CONTENT,
-        yaml_content=build_yaml_content(threshold),
+        yaml_content=build_yaml_content(threshold, search_provider=provider),
     )
-    return LLMRails(config, llm=llm)
+    rails = LLMRails(config, llm=llm)
+    if provider:
+        exact_index.register(rails)
+    return rails
 
 
 def initialize_rails() -> None:

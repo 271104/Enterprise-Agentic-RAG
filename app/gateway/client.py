@@ -19,12 +19,54 @@ GATEWAY_CONFIG = {
     ],
 }
 
-portkey_client = Portkey(api_key=settings.portkey_api_key, config=GATEWAY_CONFIG)
+GROQ_BASE_URL = "https://api.groq.com/openai/v1"
+
+
+class _GroqDirectCompletions:
+    """chat.completions.create() against Groq directly, falling back like the Portkey config."""
+
+    def __init__(self):
+        self._client = None
+
+    def create(self, **kwargs):
+        if self._client is None:
+            from openai import OpenAI
+
+            self._client = OpenAI(api_key=settings.groq_api_key, base_url=GROQ_BASE_URL)
+        models = (settings.primary_model, settings.fallback_model)
+        for i, model in enumerate(models):
+            try:
+                return self._client.chat.completions.create(model=model, **kwargs)
+            except Exception as exc:
+                if i == len(models) - 1:
+                    raise
+                logfire.warning(
+                    "Primary model failed; using fallback",
+                    model=model,
+                    fallback=models[i + 1],
+                    error_type=type(exc).__name__,
+                )
+
+
+class GroqDirectClient:
+    """Minimal stand-in for the Portkey client when LLM_GATEWAY=groq (no gateway cache)."""
+
+    def __init__(self):
+        self.chat = type("Chat", (), {"completions": _GroqDirectCompletions()})()
+
+
+# Named for the production path; with LLM_GATEWAY=groq it talks to Groq directly.
+portkey_client = (
+    GroqDirectClient()
+    if settings.llm_gateway == "groq"
+    else Portkey(api_key=settings.portkey_api_key, config=GATEWAY_CONFIG)
+)
 
 
 def get_langchain_llm(feature: str = "rag") -> ChatOpenAI:
     """
-    Returns a Portkey-backed ChatOpenAI — a drop-in for ChatGroq in LangChain nodes.
+    Returns a Portkey-backed ChatOpenAI — a drop-in for ChatGroq in LangChain nodes
+    (or one pointed straight at Groq when LLM_GATEWAY=groq).
 
     Why ChatOpenAI and not ChatGroq:
       Portkey is a proxy. It exposes an OpenAI-compatible endpoint at PORTKEY_GATEWAY_URL.
@@ -33,6 +75,13 @@ def get_langchain_llm(feature: str = "rag") -> ChatOpenAI:
       auth + config). The @rag/model-name format is Portkey-specific — Groq's own client
       does not understand it. You are still using Groq models; Portkey is just in the middle.
     """
+    if settings.llm_gateway == "groq":
+        return ChatOpenAI(
+            api_key=settings.groq_api_key,
+            base_url=GROQ_BASE_URL,
+            model=settings.primary_model,
+            temperature=0,
+        )
     return ChatOpenAI(
         api_key=settings.portkey_api_key,
         base_url=PORTKEY_GATEWAY_URL,

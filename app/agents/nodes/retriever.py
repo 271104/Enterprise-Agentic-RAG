@@ -25,6 +25,11 @@ def retrieve_node(state: AgentState):
         # The source label lets the responder cite which document a passage came from.
         formatted_docs = [f"SOURCE: {doc['source']}\nCONTENT: {doc['content']}" for doc in kept]
         source_names = list(dict.fromkeys(doc["source"] for doc in kept))
+        logfire.info(
+            "Context selected",
+            sources=source_names,
+            vector_scores=[round(float(doc["score"]), 3) for doc in kept],
+        )
 
     return {
         "documents": formatted_docs,

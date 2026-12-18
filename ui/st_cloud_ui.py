@@ -1,4 +1,5 @@
 import os
+import re
 import streamlit as st
 import requests
 import time
@@ -9,9 +10,12 @@ import logfire
 # Initialize Logfire
 try:
     _token = st.secrets.get("LOGFIRE_TOKEN", os.getenv("LOGFIRE_TOKEN"))
-    logfire.configure(token=_token, send_to_logfire="if-token-present")
+    _has_credentials = bool(_token) or os.path.exists(
+        os.path.join(".logfire", "logfire_credentials.json")
+    )
+    logfire.configure(token=_token, service_name="rag-ui", send_to_logfire="if-token-present")
     logfire.instrument_requests()  # propagates trace context to the FastAPI backend
-    LOGFIRE_STATUS = "Connected & Tracing" if _token else "Local only (no LOGFIRE_TOKEN)"
+    LOGFIRE_STATUS = "Connected & Tracing" if _has_credentials else "Local only (no credentials)"
 except Exception:
     LOGFIRE_STATUS = "Standby (Logfire unavailable)"
 
@@ -24,6 +28,21 @@ st.set_page_config(
 
 # Guardrails, retrieval and generation can exceed a minute under provider rate limits.
 REQUEST_TIMEOUT_SECONDS = 120
+
+# Typewriter effect: reveal the answer in at most this many updates, so long answers
+# don't spend seconds re-rendering markdown once per character.
+STREAM_UPDATES = 60
+STREAM_DELAY_SECONDS = 0.02
+
+
+def stream_answer(placeholder, text: str) -> None:
+    words = re.split(r"(?<=\s)", text)
+    step = max(1, len(words) // STREAM_UPDATES)
+    for end in range(step, len(words), step):
+        placeholder.markdown("".join(words[:end]) + "▌")
+        time.sleep(STREAM_DELAY_SECONDS)
+    placeholder.markdown(text)
+
 
 # --- AVATARS ---
 AI_AVATAR = "🤖"
@@ -103,12 +122,7 @@ if prompt := st.chat_input("Ask about your documentation..."):
             answer_placeholder = st.empty()
             full_answer = data.get("answer", "No response.")
 
-            curr_text = ""
-            for char in full_answer:
-                curr_text += char
-                answer_placeholder.markdown(curr_text + "▌")
-                time.sleep(0.005)
-            answer_placeholder.markdown(full_answer)
+            stream_answer(answer_placeholder, full_answer)
 
             # Sources — outside status so they're visible after it collapses
             sources = data.get("sources", [])

@@ -10,6 +10,7 @@ from qdrant_client.http import models
 
 from app.config import settings
 from app.services.retrieval.embedding import embed_texts, get_embedding_dim
+from app.services.retrieval.qdrant_service import create_qdrant_client
 from app.ingestion.loaders.pdf import parse_pdf
 from app.ingestion.loaders.html import parse_html
 from app.ingestion.loaders.text import parse_text
@@ -43,9 +44,7 @@ def _file_filter(source_type: str, filename: str, min_chunk_index: int) -> model
 
 @lru_cache(maxsize=1)
 def get_qdrant_client() -> QdrantClient:
-    if not settings.qdrant_url:
-        raise RuntimeError("QDRANT_CLUSTER_ENDPOINT is required for ingestion")
-    return QdrantClient(url=settings.qdrant_url, api_key=settings.qdrant_api_key, timeout=30)
+    return create_qdrant_client(timeout=30)
 
 
 def save_processed_locally(data: dict, source_type: str, filename: str) -> str:

@@ -8,16 +8,19 @@ from app.config import settings
 from app.services.retrieval.embedding import embed_query
 
 
+def create_qdrant_client(timeout: int) -> QdrantClient:
+    """Open the on-disk store when QDRANT_LOCAL_PATH is set, otherwise the configured cluster."""
+    if settings.qdrant_local_path:
+        return QdrantClient(path=settings.qdrant_local_path)
+    if not settings.qdrant_url:
+        raise RuntimeError("QDRANT_CLUSTER_ENDPOINT or QDRANT_LOCAL_PATH is required")
+    return QdrantClient(url=settings.qdrant_url, api_key=settings.qdrant_api_key, timeout=timeout)
+
+
 @lru_cache(maxsize=1)
 def get_qdrant_client() -> QdrantClient:
     """Create a process-scoped Qdrant client with a finite request timeout."""
-    if not settings.qdrant_url:
-        raise RuntimeError("QDRANT_CLUSTER_ENDPOINT is required for retrieval")
-    return QdrantClient(
-        url=settings.qdrant_url,
-        api_key=settings.qdrant_api_key,
-        timeout=10,
-    )
+    return create_qdrant_client(timeout=10)
 
 
 def close_qdrant_client() -> None:

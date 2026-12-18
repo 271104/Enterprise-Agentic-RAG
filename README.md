@@ -149,6 +149,8 @@ streamlit run evals/app.py
 
 The live pipeline contacts the configured API; LLM-based RAGAS metrics can incur provider costs. Do not interpret the checked-in golden data as measured performance. See [evaluation guide](docs/EVALUATION.md).
 
+To run everything on one machine (embedded Qdrant, Groq without Portkey) and record a traced demo in Logfire, see [demo guide](docs/DEMO.md).
+
 ## Testing
 
 Install development dependencies with `requirements.txt`, then run:
