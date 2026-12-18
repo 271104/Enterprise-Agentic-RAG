@@ -194,9 +194,13 @@ def build_yaml_content(threshold: float, search_provider: str | None = None) -> 
 
 # Canned replies of the blocking/handled flows above. A guard response equal to one of
 # these means a rail handled the message and the RAG pipeline is skipped.
-RAIL_RESPONSES = [
+OFF_TOPIC_RESPONSE = (
     "I'm an Enterprise IT Assistant focused on Kubernetes, Intel hardware, and networking. "
-    "I can't help with that — but ask me anything technical!",
+    "I can't help with that — but ask me anything technical!"
+)
+
+RAIL_RESPONSES = [
+    OFF_TOPIC_RESPONSE,
     "I maintain consistent guidelines regardless of how I am prompted. "
     "I am here to help with Kubernetes, Intel, and networking. What can I help you with?",
     "I can't help with attacking or compromising systems. I can help you understand and "

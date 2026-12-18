@@ -2,12 +2,14 @@ import re
 
 from app.agents.state import AgentState
 from app.gateway import get_langchain_llm
+from app.guardrails.colang_rules import OFF_TOPIC_RESPONSE
 import logfire
 
 # Portkey-backed LLM: fallback + cache + retry — same .invoke() interface as ChatGroq
 _llm = None
 
 CONVERSATIONAL = "CONVERSATIONAL"
+OFF_TOPIC = "OFF_TOPIC"
 MAX_SEARCH_QUERY_CHARS = 300
 _REFUSAL_PREFIXES = (
     "i'm sorry",
@@ -23,7 +25,7 @@ _LABEL_PREFIX = re.compile(r"^(search\s+query|query|refined\s+query)\s*:\s*", re
 
 def normalize_decision(raw: str, user_message: str) -> str:
     """
-    Turn the planner LLM output into either CONVERSATIONAL or a usable search query.
+    Turn the planner LLM output into CONVERSATIONAL, OFF_TOPIC or a usable search query.
 
     Models sometimes wrap the answer in quotes, add a label, repeat it twice, emit control
     characters or refuse. A refusal, empty or overlong output falls back to the user's own
@@ -35,6 +37,8 @@ def normalize_decision(raw: str, user_message: str) -> str:
 
     if re.fullmatch(r"\W*conversational\W*", text, flags=re.IGNORECASE):
         return CONVERSATIONAL
+    if re.fullmatch(r"\W*off[\s_-]?topic\W*", text, flags=re.IGNORECASE):
+        return OFF_TOPIC
 
     if (
         not text
@@ -78,10 +82,11 @@ def planner_node(state: AgentState):
     "{user_message}"
     
     Task:
-    1. If the latest message is a greeting (hi, hello) or a question that can be answered using ONLY the conversation history above (e.g., "what is my name"), respond with 'CONVERSATIONAL'.
-    2. If it is a technical question about Kubernetes, Intel, or Networking that requires fresh documentation, output a refined search query.
-    
-    Output ONLY 'CONVERSATIONAL' or the search query.
+    1. If the latest message is a greeting (hi, hello) or can be answered using ONLY the conversation history above (e.g., "what is my name", "put that in a table", "explain the second step"), respond with 'CONVERSATIONAL'.
+    2. If it asks for something unrelated to Kubernetes, Intel hardware, networking or IT infrastructure, and is not about this conversation (e.g., recipes, poems, jokes, sports, travel, general knowledge), respond with 'OFF_TOPIC'.
+    3. If it is a technical question about Kubernetes, Intel, or Networking that requires fresh documentation, output a refined search query.
+
+    Output ONLY 'CONVERSATIONAL', 'OFF_TOPIC' or the search query.
     """
 
     global _llm
@@ -90,7 +95,22 @@ def planner_node(state: AgentState):
 
     with logfire.span("🧠 Planner Decision"):
         decision = normalize_decision(_llm.invoke(prompt).content, user_message)
-        logfire.info("Intent classified", conversational=decision == CONVERSATIONAL)
+        logfire.info(
+            "Intent classified",
+            conversational=decision == CONVERSATIONAL,
+            off_topic=decision == OFF_TOPIC,
+        )
+
+    if decision == OFF_TOPIC:
+        # Second line of defence behind the guardrails: refuse without retrieval or a second
+        # LLM call. Matters most mid-conversation, where the guardrail threshold is looser.
+        return {
+            "current_query": OFF_TOPIC,
+            "final_answer": OFF_TOPIC_RESPONSE,
+            "status": "Declined: outside the assistant's scope.",
+            "plan": ["Intent: Off-topic", "Retrieval: Skipped"],
+            "messages": [{"role": "assistant", "content": OFF_TOPIC_RESPONSE}],
+        }
 
     if decision == CONVERSATIONAL:
         return {

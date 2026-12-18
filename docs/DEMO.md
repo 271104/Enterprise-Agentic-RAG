@@ -29,7 +29,7 @@ Open http://localhost:8501 for the chat and your Logfire project's **Live** view
 
 ## Suggested script
 
-Use the same chat session throughout, so the follow-ups have history. Keep the blocked prompts before the first technical question: blocked turns aren't stored, but once the conversation has an answer the guardrails use the looser follow-up threshold (`GUARD_FOLLOWUP_SIMILARITY_THRESHOLD`), which lets some off-topic prompts through. Use **Clear History & Memory** in the sidebar to start a new conversation.
+Use the same chat session throughout, so the follow-ups have history. Keep the blocked prompts before the first technical question: blocked turns aren't stored, but once the conversation has an answer the guardrails use the looser follow-up threshold (`GUARD_FOLLOWUP_SIMILARITY_THRESHOLD`), so blocked prompts are then mostly caught by the planner's off-topic check instead (one LLM call). Use **Clear History & Memory** in the sidebar to start a new conversation.
 
 | # | Type in the chat | What happens | What to show in Logfire |
 |---|---|---|---|

@@ -15,6 +15,7 @@
 - Added a local mode for demos and development: `QDRANT_LOCAL_PATH` runs Qdrant embedded on disk, and `LLM_GATEWAY=groq` calls Groq directly (primary model, then fallback) without Portkey.
 - Logfire: the API continues the UI's traces (`distributed_tracing`), traces HTTP requests and, with `LOGFIRE_CAPTURE_CONTENT=true`, LLM prompts and answers; retrieval logs selected sources and scores. Added `docs/DEMO.md` and `scripts/run_demo.ps1`.
 - Guardrails fall back to an exact numpy similarity index when `annoy` is not installed (it needs a C++ compiler on Windows).
+- The planner now also classifies off-topic requests (`OFF_TOPIC`) and declines them without retrieval or a second LLM call. This backs up the guardrails, whose looser follow-up threshold let requests such as a coffee recipe through mid-conversation.
 - The UIs reveal answers in at most 60 updates instead of re-rendering once per character, which took tens of seconds for long answers.
 - UI: honest Logfire status and a 120-second backend timeout.
 - Added bounded typed API models, generated conversation IDs, request IDs, and liveness/configuration readiness endpoints.

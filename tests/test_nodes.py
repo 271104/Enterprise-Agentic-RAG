@@ -95,3 +95,22 @@ def test_retriever_keeps_source_names_through_reranking(monkeypatch):
     result = retriever.retrieve_node({"current_query": "q", "plan": [], "messages": []})
     assert result["documents"][0] == "SOURCE: a.html\nCONTENT: third"
     assert result["source_names"] == ["a.html", "b.docx"]
+
+
+def test_planner_declines_off_topic_without_retrieval(monkeypatch):
+    from app.agents import graph
+    from app.guardrails.colang_rules import OFF_TOPIC_RESPONSE
+
+    monkeypatch.setattr(planner, "_llm", FakeLLM("'OFF_TOPIC'"))
+    state = {"messages": [{"role": "user", "content": "give me a coffee recipe"}], "plan": []}
+    result = planner.planner_node(state)
+    assert result["current_query"] == planner.OFF_TOPIC
+    assert result["final_answer"] == OFF_TOPIC_RESPONSE
+    assert result["messages"] == [{"role": "assistant", "content": OFF_TOPIC_RESPONSE}]
+    assert graph.route_planner(result) == "end"
+
+
+def test_normalize_recognizes_off_topic_variants():
+    for raw in ("OFF_TOPIC", "off-topic", " Off topic. ", '"OFF_TOPIC"'):
+        assert planner.normalize_decision(raw, "q") == planner.OFF_TOPIC
+    assert planner.normalize_decision("off-topic kubernetes labels", "q") != planner.OFF_TOPIC
