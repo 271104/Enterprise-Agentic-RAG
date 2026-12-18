@@ -10,3 +10,7 @@ target-version = "py311"
 [tool.ruff.lint]
 select = ["E4", "E7", "E9", "F"]
 ignore = ["F401"]
+
+[tool.ruff.lint.per-file-ignores]
+# logfire must be configured before the remaining imports.
+"evals/app.py" = ["E402"]

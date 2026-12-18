@@ -15,15 +15,12 @@ load_dotenv(dotenv_path=env_path)
 # Initialize Logfire
 try:
     token = os.getenv("LOGFIRE_TOKEN")
-    if not token:
-        print("ERROR: LOGFIRE_TOKEN is empty or None!")
-    logfire.configure(token=token)
+    logfire.configure(token=token, send_to_logfire="if-token-present")
     # logfire.instrument_requests() # Disabled due to OpenTelemetry bug on Windows: MeterProvider.get_meter() got multiple values for argument 'version'
-    LOGFIRE_STATUS = "Connected & Tracing"
+    LOGFIRE_STATUS = "Connected & Tracing" if token else "Local only (no LOGFIRE_TOKEN)"
 except Exception as e:
     print(f"Logfire Init Error in UI: {e}")
     LOGFIRE_STATUS = f"Standby (Error: {e})"
-    
 
 
 # --- PAGE CONFIG ---
@@ -32,6 +29,9 @@ st.set_page_config(
     page_icon="🤖",
     layout="wide",
 )
+
+# Guardrails, retrieval and generation can exceed a minute under provider rate limits.
+REQUEST_TIMEOUT_SECONDS = 120
 
 # --- AVATARS ---
 AI_AVATAR = "🤖"
@@ -51,9 +51,11 @@ if "messages" not in st.session_state:
 with st.sidebar:
     st.title("🧠 Agent OS")
     st.markdown("---")
-    st.success(f"Logfire: {LOGFIRE_STATUS}")
+    (st.success if LOGFIRE_STATUS.startswith("Connected") else st.warning)(
+        f"Logfire: {LOGFIRE_STATUS}"
+    )
     st.info(f"Memory ID: {st.session_state.session_id[:8]}")
-    
+
     if st.button("🗑️ Clear History & Memory", width="stretch", type="primary"):
         logfire.warn(f"🗑️ Memory Wipe Triggered for session: {st.session_state.session_id}")
         st.session_state.messages = []
@@ -74,7 +76,6 @@ for message in st.session_state.messages:
 if prompt := st.chat_input("Ask about your documentation..."):
     # START TRACE: User Interaction
     with logfire.span("💬 User Chat Interaction", session_id=st.session_state.session_id):
-        
         st.session_state.messages.append({"role": "user", "content": prompt})
         with st.chat_message("user", avatar=USER_AVATAR):
             st.markdown(prompt)
@@ -89,25 +90,28 @@ if prompt := st.chat_input("Ask about your documentation..."):
                         base_url = os.getenv("BACKEND_URL", "http://localhost:8000")
                         url = f"{base_url}/query"
                         payload = {"q": prompt, "thread_id": st.session_state.session_id}
-                        response = requests.post(url, json=payload, timeout=60)
+                        response = requests.post(url, json=payload, timeout=REQUEST_TIMEOUT_SECONDS)
                         response.raise_for_status()
                         data = response.json()
-                    
+
                     # Show Reasoning Steps from Backend
                     steps = data.get("thought_process", [])
                     for step in steps:
                         st.write(f"⚙️ {step}")
-                    
+
                     status.update(label="✅ Answer Synthesized", state="complete", expanded=False)
-                    
+
                     # --- SHOW SOURCES (NESTED EXPANDABLES) ---
                     sources = data.get("sources", [])
+                    source_documents = data.get("source_documents", [])
+                    if source_documents:
+                        st.caption("📚 Sources: " + ", ".join(source_documents))
                     if sources:
                         with st.expander("📄 View Retrieved Context (Sources)"):
                             for i, source in enumerate(sources):
                                 # Create a preview title for each chunk
                                 preview = source[:100].replace("\n", " ") + "..."
-                                with st.expander(f"Chunk {i+1}: {preview}"):
+                                with st.expander(f"Chunk {i + 1}: {preview}"):
                                     st.info(source)
                 except Exception as e:
                     logfire.error(f"❌ UI-Backend Connection Failed: {e}")
@@ -118,13 +122,13 @@ if prompt := st.chat_input("Ask about your documentation..."):
             # Final Answer Streaming
             answer_placeholder = st.empty()
             full_answer = data.get("answer", "No response.")
-            
+
             curr_text = ""
             for char in full_answer:
                 curr_text += char
                 answer_placeholder.markdown(curr_text + "▌")
                 time.sleep(0.005)
-            
+
             answer_placeholder.markdown(full_answer)
             st.session_state.messages.append({"role": "assistant", "content": full_answer})
             logfire.info("✅ Chat cycle completed successfully.")

@@ -20,7 +20,7 @@ Request JSON:
 
 `q` is trimmed and must be 1–8,000 characters. The whole request body is limited to 64 KiB. `thread_id` is optional and must be 1–128 characters when supplied. Omitting it creates a new UUID session. Unknown fields are rejected.
 
-Response JSON contains `question`, `answer`, `thought_process`, `status`, `sources`, and `request_id`. The `X-Request-ID` response header carries the same request ID. Invalid input returns HTTP 422; processing errors return a generic HTTP 502 response. The error detail does not include upstream exception text.
+Response JSON contains `question`, `answer`, `thought_process`, `status`, `sources`, `source_documents`, and `request_id`. Each `sources` entry is one retrieved passage formatted as `SOURCE: <file name>` followed by `CONTENT: <text>`; `source_documents` lists the distinct file names those passages came from, most relevant first. Both are empty when retrieval was skipped. The `X-Request-ID` response header carries the same request ID. Invalid input returns HTTP 422; processing errors return a generic HTTP 502 response. The error detail does not include upstream exception text.
 
 ## `GET /graph`
 

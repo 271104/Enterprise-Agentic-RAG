@@ -44,41 +44,44 @@ def get_embedding_dim() -> int:
         raise ValueError("EMBEDDING_PROVIDER must be 'gemini' or 'local'") from exc
 
 
+# Backoff for provider rate limits: 2+4+8+16+32 s waits span a per-minute quota window.
+_RETRY_DELAYS = (2, 4, 8, 16, 32)
+_RETRYABLE_MARKERS = ("429", "rate", "quota", "resource_exhausted")
+
+
+def _with_rate_limit_retry(call):
+    for attempt in range(len(_RETRY_DELAYS) + 1):
+        try:
+            return call()
+        except Exception as exc:
+            message = str(exc).lower()
+            retryable = any(marker in message for marker in _RETRYABLE_MARKERS)
+            if not retryable or attempt == len(_RETRY_DELAYS):
+                raise
+            delay = _RETRY_DELAYS[attempt]
+            logfire.warning("Embedding rate limit; retrying", delay_seconds=delay)
+            time.sleep(delay)
+    raise RuntimeError("Embedding retry limit exceeded")
+
+
 def _embed_batch(batch: list[str]) -> list[list[float]]:
     model = _init()
     if settings.embedding_provider == "local":
         return model.encode(batch, show_progress_bar=False).tolist()
-
-    for attempt in range(4):
-        try:
-            return model.embed_documents(batch)
-        except Exception as exc:
-            message = str(exc).lower()
-            retryable = any(
-                marker in message
-                for marker in ("429", "rate", "quota", "resource_exhausted")
-            )
-            if not retryable or attempt == 3:
-                raise
-            delay = 2**attempt
-            logfire.warning("Embedding rate limit; retrying", delay_seconds=delay)
-            time.sleep(delay)
-    raise RuntimeError("Embedding retry limit exceeded")
+    return _with_rate_limit_retry(lambda: model.embed_documents(batch))
 
 
 def embed_query(query: str) -> list[float]:
     model = _init()
     if settings.embedding_provider == "local":
         return model.encode([query])[0].tolist()
-    return model.embed_query(query)
+    return _with_rate_limit_retry(lambda: model.embed_query(query))
 
 
 def embed_texts(texts: list[str]) -> list[list[float]]:
     _init()
     vectors: list[list[float]] = []
     for start in range(0, len(texts), BATCH_SIZE):
-        with logfire.span(
-            "Embed batch", provider=settings.embedding_provider, start=start
-        ):
+        with logfire.span("Embed batch", provider=settings.embedding_provider, start=start):
             vectors.extend(_embed_batch(texts[start : start + BATCH_SIZE]))
     return vectors
