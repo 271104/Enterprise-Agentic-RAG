@@ -97,7 +97,7 @@ Use `--wipe` only when you intend to delete and recreate the configured collecti
 python -m app.ingestion.processor DATA/noisy_data noisy --wipe
 ```
 
-Ingestion writes parsed chunks to `processed_data/` and creates Qdrant points. The local embedding model must match the collection’s embedding provider and vector dimension. See [data handling](docs/OPERATIONS.md#data-and-retention).
+Ingestion writes parsed chunks to `processed_data/` and creates Qdrant points. Re-running it is idempotent: each chunk has a stable point ID, so changed files are overwritten rather than duplicated. Add `--parse-only` to regenerate `processed_data/` without embedding or writing to Qdrant. The local embedding model must match the collection’s embedding provider and vector dimension. See [data handling](docs/OPERATIONS.md#data-and-retention).
 
 ## Running the backend
 
@@ -126,7 +126,7 @@ Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/query `
   -Body '{"q":"How does the documented autoscaling flow work?"}'
 ```
 
-`q` must contain 1–8,000 characters. An optional `thread_id` (up to 128 characters) continues an existing conversation; callers should keep it private and unique. The response includes `question`, `answer`, `thought_process`, `status`, `sources`, and a request ID. See [API reference](docs/API.md).
+`q` must contain 1–8,000 characters. An optional `thread_id` (up to 128 characters) continues an existing conversation; callers should keep it private and unique. The response includes `question`, `answer`, `thought_process`, `status`, `sources` (retrieved passages), `source_documents` (their file names), and a request ID. See [API reference](docs/API.md).
 
 ## Docker setup
 
@@ -172,17 +172,17 @@ Tests mock external services and do not require paid API credentials. CI also au
 
 ## Limitations
 
-- Conversation state is in process memory, has no expiry policy, and is lost at restart.
+- Conversation state is in process memory and is lost at restart. It is bounded by `CONVERSATION_MAX_THREADS`, `CONVERSATION_TTL_SECONDS` and `CONVERSATION_MAX_MESSAGES` and is not shared across workers.
 - Qdrant and model providers must be provisioned separately.
 - The API readiness endpoint validates configuration, not provider availability.
-- Chunking uses character counts and does not preserve page-level citations.
+- Chunking uses character counts. Answers report source file names but not page-level citations.
 - The checked-in sample corpus may include works without confirmed redistribution rights.
 
 ## Roadmap
 
 - Add a rights-reviewed, redistributable demonstration corpus.
-- Improve page/source attribution and ingestion reporting.
-- Add provider health checks and bounded conversation retention.
+- Add page-level attribution and ingestion reporting.
+- Add provider health checks and shared (multi-worker) conversation storage.
 - Extend mocked tests and document measured evaluation runs when executed.
 
 ## Contributing

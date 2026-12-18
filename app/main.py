@@ -9,6 +9,7 @@ from fastapi import FastAPI, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.config import settings
+from app.agents import graph
 from app.agents.graph import rag_agent
 
 
@@ -25,12 +26,13 @@ def guard(message: str, follow_up: bool = False):
 
 
 def has_conversation_history(thread_id: str) -> bool:
-    """Return True when the checkpointer already holds messages for this thread."""
-    get_state = getattr(rag_agent, "get_state", None)
-    if get_state is None:
-        return False
-    snapshot = get_state({"configurable": {"thread_id": thread_id}})
-    return bool((snapshot.values or {}).get("messages"))
+    """Return True when this conversation already holds messages."""
+    return graph.conversations.has_history(thread_id)
+
+
+def conversation(thread_id: str):
+    """Serialize, compact and bound memory for one conversation turn."""
+    return graph.conversations.conversation(thread_id)
 
 
 @asynccontextmanager
@@ -136,6 +138,7 @@ class QueryResponse(BaseModel):
     thought_process: list[str]
     status: str
     sources: list[str]
+    source_documents: list[str] = []
     request_id: str
 
 
@@ -168,6 +171,43 @@ def get_graph_image():
     return Response(content=png_bytes, media_type="image/png")
 
 
+def _run_turn(q: str, thread_id: str, request_id: str, follow_up_allowed: bool) -> QueryResponse:
+    follow_up = follow_up_allowed and has_conversation_history(thread_id)
+    rail_fired, rail_response = guard(q, follow_up=follow_up)
+    if rail_fired:
+        logfire.info("Request blocked by guardrails", request_id=request_id)
+        return QueryResponse(
+            question=q,
+            answer=rail_response or "This request could not be processed.",
+            thought_process=["Intent: Guardrails Fired", "Retrieval: Skipped"],
+            status="Blocked by guardrails.",
+            sources=[],
+            request_id=request_id,
+        )
+
+    initial_state = {
+        "messages": [{"role": "user", "content": q}],
+        "current_query": q,
+        "documents": [],
+        "source_names": [],
+        "plan": ["Start"],
+        "status": "Initializing graph...",
+    }
+    final_output = rag_agent.invoke(
+        initial_state,
+        config={"configurable": {"thread_id": thread_id}},
+    )
+    return QueryResponse(
+        question=q,
+        answer=final_output.get("final_answer") or "No response was generated.",
+        thought_process=final_output.get("plan") or [],
+        status=final_output.get("status") or "Response generated.",
+        sources=final_output.get("documents") or [],
+        source_documents=final_output.get("source_names") or [],
+        request_id=request_id,
+    )
+
+
 @app.post("/query", response_model=QueryResponse)
 def query(request: QueryRequest, http_request: Request):
     """Run guardrails and the RAG graph for one isolated conversation session."""
@@ -176,38 +216,8 @@ def query(request: QueryRequest, http_request: Request):
     request_id = http_request.state.request_id
 
     try:
-        follow_up = bool(request.thread_id) and has_conversation_history(thread_id)
-        rail_fired, rail_response = guard(q, follow_up=follow_up)
-        if rail_fired:
-            logfire.info("Request blocked by guardrails", request_id=request_id)
-            return QueryResponse(
-                question=q,
-                answer=rail_response or "This request could not be processed.",
-                thought_process=["Intent: Guardrails Fired", "Retrieval: Skipped"],
-                status="Blocked by guardrails.",
-                sources=[],
-                request_id=request_id,
-            )
-
-        initial_state = {
-            "messages": [{"role": "user", "content": q}],
-            "current_query": q,
-            "documents": [],
-            "plan": ["Start"],
-            "status": "Initializing graph...",
-        }
-        final_output = rag_agent.invoke(
-            initial_state,
-            config={"configurable": {"thread_id": thread_id}},
-        )
-        return QueryResponse(
-            question=q,
-            answer=final_output.get("final_answer") or "No response was generated.",
-            thought_process=final_output.get("plan") or [],
-            status=final_output.get("status") or "Response generated.",
-            sources=final_output.get("documents") or [],
-            request_id=request_id,
-        )
+        with conversation(thread_id):
+            return _run_turn(q, thread_id, request_id, follow_up_allowed=bool(request.thread_id))
     except Exception as exc:
         logfire.error(
             "Backend request failed",

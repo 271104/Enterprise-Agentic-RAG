@@ -1,5 +1,6 @@
 from langgraph.graph import StateGraph, END
 from langgraph.checkpoint.memory import MemorySaver
+from app.agents.memory import store_from_env
 from app.agents.state import AgentState
 from app.agents.nodes.planner import planner_node
 from app.agents.nodes.retriever import retrieve_node
@@ -46,3 +47,6 @@ checkpointer = MemorySaver()
 
 # 4. Compile the Graph with Memory
 rag_agent = workflow.compile(checkpointer=checkpointer)
+
+# Bounds how many conversations are kept and compacts each one after every turn.
+conversations = store_from_env(rag_agent, checkpointer)

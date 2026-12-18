@@ -27,11 +27,14 @@ def test_retriever_searches_and_reranks(monkeypatch):
         "search_enterprise_knowledge",
         lambda _query, limit: [{"content": "chunk", "source": "doc", "score": 0.9}],
     )
-    monkeypatch.setattr(retriever, "rerank_documents", lambda _q, docs, top_n: docs[:top_n])
+    monkeypatch.setattr(
+        retriever, "rerank_indices", lambda _q, docs, top_n: list(range(len(docs)))[:top_n]
+    )
     result = retriever.retrieve_node(
         {"current_query": "q", "plan": [], "documents": [], "messages": []}
     )
-    assert result["documents"] == ["CONTENT: chunk"]
+    assert result["documents"] == ["SOURCE: doc\nCONTENT: chunk"]
+    assert result["source_names"] == ["doc"]
 
 
 def test_responder_returns_answer(monkeypatch):
@@ -55,3 +58,40 @@ def test_responder_returns_answer(monkeypatch):
         }
     )
     assert result["final_answer"] == "answer"
+
+
+def test_planner_normalizes_llm_output():
+    normalize = planner.normalize_decision
+    question = "How do I install the metrics server?"
+    assert normalize(' "Conversational." ', question) == planner.CONVERSATIONAL
+    assert normalize('Search query: "HPA vs VPA"', question) == "HPA vs VPA"
+    assert (
+        normalize("install metrics serverinstall metrics server", question)
+        == "install metrics server"
+    )
+    assert normalize("kubectl job status\x00", question) == "kubectl job status"
+    assert normalize("I’m sorry, but I can’t help with that.", question) == question
+    assert normalize("", question) == question
+    assert normalize("x" * 700, question) == question
+
+
+def test_planner_does_not_search_for_a_refusal(monkeypatch):
+    monkeypatch.setattr(planner, "_llm", FakeLLM("I'm sorry, but I can't help with that."))
+    result = planner.planner_node({"messages": [{"role": "user", "content": "scale pods"}]})
+    assert result["current_query"] == "scale pods"
+
+
+def test_retriever_keeps_source_names_through_reranking(monkeypatch):
+    monkeypatch.setattr(
+        retriever,
+        "search_enterprise_knowledge",
+        lambda _query, limit: [
+            {"content": "first", "source": "a.html", "score": 0.9},
+            {"content": "second", "source": "b.docx", "score": 0.8},
+            {"content": "third", "source": "a.html", "score": 0.7},
+        ],
+    )
+    monkeypatch.setattr(retriever, "rerank_indices", lambda _q, _docs, top_n: [2, 1, 0])
+    result = retriever.retrieve_node({"current_query": "q", "plan": [], "messages": []})
+    assert result["documents"][0] == "SOURCE: a.html\nCONTENT: third"
+    assert result["source_names"] == ["a.html", "b.docx"]

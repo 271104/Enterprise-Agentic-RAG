@@ -8,11 +8,12 @@ import logfire
 
 # Initialize Logfire
 try:
-    logfire.configure(token=st.secrets.get("LOGFIRE_TOKEN", os.getenv("LOGFIRE_TOKEN")))
+    _token = st.secrets.get("LOGFIRE_TOKEN", os.getenv("LOGFIRE_TOKEN"))
+    logfire.configure(token=_token, send_to_logfire="if-token-present")
     logfire.instrument_requests()  # propagates trace context to the FastAPI backend
-    LOGFIRE_STATUS = "Connected & Tracing"
+    LOGFIRE_STATUS = "Connected & Tracing" if _token else "Local only (no LOGFIRE_TOKEN)"
 except Exception:
-    LOGFIRE_STATUS = "Standby (No Token)"
+    LOGFIRE_STATUS = "Standby (Logfire unavailable)"
 
 # --- PAGE CONFIG ---
 st.set_page_config(
@@ -20,6 +21,9 @@ st.set_page_config(
     page_icon="🤖",
     layout="wide",
 )
+
+# Guardrails, retrieval and generation can exceed a minute under provider rate limits.
+REQUEST_TIMEOUT_SECONDS = 120
 
 # --- AVATARS ---
 AI_AVATAR = "🤖"
@@ -75,7 +79,7 @@ if prompt := st.chat_input("Ask about your documentation..."):
                     with logfire.span("📡 Calling RAG Backend"):
                         url = f"{base_url}/query"
                         payload = {"q": prompt, "thread_id": st.session_state.session_id}
-                        response = requests.post(url, json=payload, timeout=60)
+                        response = requests.post(url, json=payload, timeout=REQUEST_TIMEOUT_SECONDS)
 
                         if response.status_code != 200:
                             st.error(f"Backend returned HTTP {response.status_code}.")
@@ -108,6 +112,9 @@ if prompt := st.chat_input("Ask about your documentation..."):
 
             # Sources — outside status so they're visible after it collapses
             sources = data.get("sources", [])
+            source_documents = data.get("source_documents", [])
+            if source_documents:
+                st.caption("📚 Sources: " + ", ".join(source_documents))
             if sources:
                 with st.expander(f"📄 Retrieved Context ({len(sources)} chunks)"):
                     for i, source in enumerate(sources):

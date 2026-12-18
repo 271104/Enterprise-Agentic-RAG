@@ -7,6 +7,12 @@
 - Guardrails now classify intents by embedding similarity (no LLM call at the gate), allow a message only on an explicit in-scope result, and fail closed on errors; added a harmful-request rail and follow-up handling.
 - Fixed the `evals` package failing to import (`os` not imported in `guardrails_eval.py`).
 - Applied `ruff format` and resolved lint errors so the CI checks pass.
+- Made ingestion idempotent with deterministic point IDs and cleanup of leftover chunks; added `--parse-only` and regenerated the tracked `processed_data/`.
+- HTML, Office and PDF loaders now emit paragraph breaks (HTML keeps inline elements in their sentence and preserves `<pre>` lines); chunks overlap by 200 characters; PDF fallback text stays in page order.
+- Bounded conversation memory (thread limit, idle expiry, per-turn compaction, trimmed history) and serialized requests per conversation.
+- Normalized planner output so refusals, labels, duplicated or overlong output never become the search query.
+- Responses include `source_documents` (file names), context passages carry their source, and the UIs show them; embedding calls retry rate limits for up to about a minute.
+- UI: honest Logfire status and a 120-second backend timeout.
 - Added bounded typed API models, generated conversation IDs, request IDs, and liveness/configuration readiness endpoints.
 - Made model/provider configuration explicit and stopped silently masking Qdrant failures.
 - Enforced chunk size limits and added mocked tests, CI checks, security guidance, and operational documentation.

@@ -15,11 +15,9 @@ load_dotenv(dotenv_path=env_path)
 # Initialize Logfire
 try:
     token = os.getenv("LOGFIRE_TOKEN")
-    if not token:
-        print("ERROR: LOGFIRE_TOKEN is empty or None!")
-    logfire.configure(token=token)
+    logfire.configure(token=token, send_to_logfire="if-token-present")
     # logfire.instrument_requests() # Disabled due to OpenTelemetry bug on Windows: MeterProvider.get_meter() got multiple values for argument 'version'
-    LOGFIRE_STATUS = "Connected & Tracing"
+    LOGFIRE_STATUS = "Connected & Tracing" if token else "Local only (no LOGFIRE_TOKEN)"
 except Exception as e:
     print(f"Logfire Init Error in UI: {e}")
     LOGFIRE_STATUS = f"Standby (Error: {e})"
@@ -31,6 +29,9 @@ st.set_page_config(
     page_icon="🤖",
     layout="wide",
 )
+
+# Guardrails, retrieval and generation can exceed a minute under provider rate limits.
+REQUEST_TIMEOUT_SECONDS = 120
 
 # --- AVATARS ---
 AI_AVATAR = "🤖"
@@ -50,7 +51,9 @@ if "messages" not in st.session_state:
 with st.sidebar:
     st.title("🧠 Agent OS")
     st.markdown("---")
-    st.success(f"Logfire: {LOGFIRE_STATUS}")
+    (st.success if LOGFIRE_STATUS.startswith("Connected") else st.warning)(
+        f"Logfire: {LOGFIRE_STATUS}"
+    )
     st.info(f"Memory ID: {st.session_state.session_id[:8]}")
 
     if st.button("🗑️ Clear History & Memory", width="stretch", type="primary"):
@@ -87,7 +90,7 @@ if prompt := st.chat_input("Ask about your documentation..."):
                         base_url = os.getenv("BACKEND_URL", "http://localhost:8000")
                         url = f"{base_url}/query"
                         payload = {"q": prompt, "thread_id": st.session_state.session_id}
-                        response = requests.post(url, json=payload, timeout=60)
+                        response = requests.post(url, json=payload, timeout=REQUEST_TIMEOUT_SECONDS)
                         response.raise_for_status()
                         data = response.json()
 
@@ -100,6 +103,9 @@ if prompt := st.chat_input("Ask about your documentation..."):
 
                     # --- SHOW SOURCES (NESTED EXPANDABLES) ---
                     sources = data.get("sources", [])
+                    source_documents = data.get("source_documents", [])
+                    if source_documents:
+                        st.caption("📚 Sources: " + ", ".join(source_documents))
                     if sources:
                         with st.expander("📄 View Retrieved Context (Sources)"):
                             for i, source in enumerate(sources):

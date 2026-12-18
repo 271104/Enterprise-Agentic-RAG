@@ -1,9 +1,58 @@
+import re
+
 from app.agents.state import AgentState
 from app.gateway import get_langchain_llm
 import logfire
 
 # Portkey-backed LLM: fallback + cache + retry — same .invoke() interface as ChatGroq
 _llm = None
+
+CONVERSATIONAL = "CONVERSATIONAL"
+MAX_SEARCH_QUERY_CHARS = 300
+_REFUSAL_PREFIXES = (
+    "i'm sorry",
+    "i’m sorry",
+    "i am sorry",
+    "sorry,",
+    "i can't",
+    "i can’t",
+    "i cannot",
+)
+_LABEL_PREFIX = re.compile(r"^(search\s+query|query|refined\s+query)\s*:\s*", re.IGNORECASE)
+
+
+def normalize_decision(raw: str, user_message: str) -> str:
+    """
+    Turn the planner LLM output into either CONVERSATIONAL or a usable search query.
+
+    Models sometimes wrap the answer in quotes, add a label, repeat it twice, emit control
+    characters or refuse. A refusal, empty or overlong output falls back to the user's own
+    message as the search query, so retrieval never searches for the model's chatter.
+    """
+    text = re.sub(r"[\x00-\x1f\x7f]+", " ", raw or "")
+    text = _LABEL_PREFIX.sub("", text.strip()).strip().strip("\"'`*").strip()
+    text = re.sub(r"\s+", " ", text)
+
+    if re.fullmatch(r"\W*conversational\W*", text, flags=re.IGNORECASE):
+        return CONVERSATIONAL
+
+    if (
+        not text
+        or text.lower().startswith(_REFUSAL_PREFIXES)
+        or len(text) > 2 * MAX_SEARCH_QUERY_CHARS
+    ):
+        return user_message.strip()[:MAX_SEARCH_QUERY_CHARS]
+
+    # The same query emitted twice, back to back or separated by a space.
+    for gap in (0, 1):
+        half, odd = divmod(len(text) - gap, 2)
+        if not odd and half >= 10 and text[:half] == text[half + gap :]:
+            text = text[:half].strip()
+            break
+
+    if len(text) > MAX_SEARCH_QUERY_CHARS:
+        return user_message.strip()[:MAX_SEARCH_QUERY_CHARS]
+    return text
 
 
 def planner_node(state: AgentState):
@@ -40,12 +89,12 @@ def planner_node(state: AgentState):
         _llm = get_langchain_llm(feature="planner")
 
     with logfire.span("🧠 Planner Decision"):
-        decision = _llm.invoke(prompt).content.strip()
-        logfire.info("Intent classified", conversational=decision == "CONVERSATIONAL")
+        decision = normalize_decision(_llm.invoke(prompt).content, user_message)
+        logfire.info("Intent classified", conversational=decision == CONVERSATIONAL)
 
-    if decision == "CONVERSATIONAL":
+    if decision == CONVERSATIONAL:
         return {
-            "current_query": "CONVERSATIONAL",
+            "current_query": CONVERSATIONAL,
             "status": "Handling conversationally (using memory)...",
             "plan": ["Intent: Conversational/Memory", "Retrieval: Skipped"],
         }

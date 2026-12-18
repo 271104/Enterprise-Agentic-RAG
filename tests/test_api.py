@@ -1,3 +1,5 @@
+from contextlib import nullcontext
+
 from fastapi.testclient import TestClient
 import pytest
 
@@ -10,6 +12,8 @@ def isolated_app_runtime(monkeypatch):
     monkeypatch.setattr(main, "initialize_rails", lambda: None)
     monkeypatch.setattr(main, "guard", lambda *_args, **_kwargs: (False, None))
     monkeypatch.setattr(main.logfire, "configure", lambda **_: None)
+    monkeypatch.setattr(main, "conversation", lambda _thread_id: nullcontext())
+    monkeypatch.setattr(main, "has_conversation_history", lambda _thread_id: False)
 
 
 class FakeAgent:
@@ -22,7 +26,8 @@ class FakeAgent:
             "final_answer": "ok",
             "plan": ["test"],
             "status": "Response generated.",
-            "documents": [],
+            "documents": ["SOURCE: guide.html\nCONTENT: text"],
+            "source_names": ["guide.html"],
         }
 
 
@@ -38,6 +43,7 @@ def test_query_allocates_distinct_sessions(monkeypatch):
     assert second.status_code == 200
     assert fake_agent.thread_ids[0] != fake_agent.thread_ids[1]
     assert first.json()["request_id"]
+    assert first.json()["source_documents"] == ["guide.html"]
 
 
 def test_query_rejects_oversized_input():
@@ -66,26 +72,12 @@ def test_api_failure_does_not_return_internal_exception(monkeypatch):
     assert "sensitive upstream detail" not in response.text
 
 
-class HistoryAgent(FakeAgent):
-    """Fake agent whose checkpointer reports history only for known threads."""
-
-    def __init__(self, threads_with_history):
-        super().__init__()
-        self.threads_with_history = set(threads_with_history)
-
-    def get_state(self, config):
-        thread_id = config["configurable"]["thread_id"]
-        messages = (
-            [{"role": "user", "content": "earlier"}]
-            if thread_id in self.threads_with_history
-            else []
-        )
-        return type("Snapshot", (), {"values": {"messages": messages}})()
-
-
 def test_guard_uses_follow_up_mode_only_for_threads_with_history(monkeypatch):
     calls = []
-    monkeypatch.setattr(main, "rag_agent", HistoryAgent({"known-thread"}))
+    monkeypatch.setattr(main, "rag_agent", FakeAgent())
+    monkeypatch.setattr(
+        main, "has_conversation_history", lambda thread_id: thread_id == "known-thread"
+    )
     monkeypatch.setattr(
         main, "guard", lambda message, follow_up=False: calls.append(follow_up) or (False, None)
     )
@@ -110,3 +102,23 @@ def test_blocked_request_returns_rail_response_without_running_graph(monkeypatch
     assert response.json()["answer"] == "canned refusal"
     assert response.json()["thought_process"][0] == "Intent: Guardrails Fired"
     assert fake_agent.thread_ids == []
+
+
+def test_query_runs_inside_the_conversation_context(monkeypatch):
+    entered = []
+
+    class Recorder:
+        def __init__(self, thread_id):
+            self.thread_id = thread_id
+
+        def __enter__(self):
+            entered.append(self.thread_id)
+
+        def __exit__(self, *_exc):
+            return False
+
+    monkeypatch.setattr(main, "rag_agent", FakeAgent())
+    monkeypatch.setattr(main, "conversation", Recorder)
+    with TestClient(main.app) as client:
+        client.post("/query", json={"q": "hi", "thread_id": "t-1"})
+    assert entered == ["t-1"]

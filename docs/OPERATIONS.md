@@ -4,7 +4,7 @@
 
 The repository includes `DATA/noisy_data/`, described in its README as synthetic noise inspired by academic paper titles. The current Git revision also tracks six `DATA/true_data/` documents and eleven derived files under `processed_data/`; their redistribution rights are not confirmed. Do not publish this revision publicly until those files are rights-cleared or removed from the release commit. `.gitignore` prevents newly generated files from being added but does not untrack existing files. Avoid ingesting confidential material unless provider, database, and tracing data handling have been reviewed.
 
-Ingestion writes chunk JSON locally and vector payloads to Qdrant. Removing local JSON does not remove vectors, and deleting a Qdrant collection removes indexed data. Back up or recreate the index from authorized sources as needed. The `--wipe` option is destructive.
+Ingestion writes chunk JSON locally and vector payloads to Qdrant. Removing local JSON does not remove vectors, and deleting a Qdrant collection removes indexed data. Re-ingesting a file replaces its vectors; removing a file from `DATA/` does not delete its vectors, so use `--wipe` and re-ingest to drop documents. Back up or recreate the index from authorized sources as needed. The `--wipe` option is destructive.
 
 ## Logging and privacy
 

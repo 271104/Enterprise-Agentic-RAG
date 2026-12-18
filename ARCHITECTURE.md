@@ -29,11 +29,11 @@ flowchart LR
 
 ## Ingestion path
 
-`python -m app.ingestion.processor <directory>` scans files, parses supported formats, chunks text with a character ceiling, saves derived chunk JSON under `processed_data/`, embeds it, and upserts vectors to Qdrant. The configured embedding provider must match the collection dimension. `--wipe` deletes that collection before recreating it.
+`python -m app.ingestion.processor <directory>` scans files, parses supported formats, chunks text on paragraph boundaries with a character ceiling and a 200-character overlap, saves derived chunk JSON under `processed_data/`, embeds it, and upserts vectors to Qdrant. Point IDs are derived from the source type, file name and chunk index, so re-ingesting a file overwrites its points, and chunks left over from a longer earlier version are deleted. The configured embedding provider must match the collection dimension. `--wipe` deletes that collection before recreating it; `--parse-only` writes `processed_data/` without embedding or touching Qdrant.
 
 ## State and boundaries
 
-- `MemorySaver` keeps conversation state in process memory. It is not shared across workers or replicas, has no expiry, and is cleared on process restart.
+- `MemorySaver` keeps conversation state in process memory, bounded by `app/agents/memory.py`: at most `CONVERSATION_MAX_THREADS` conversations (least recently used are dropped), conversations idle longer than `CONVERSATION_TTL_SECONDS` are dropped, each conversation is compacted to one checkpoint after every turn, and history is trimmed to the last `CONVERSATION_MAX_MESSAGES` messages. Requests on the same conversation are serialized. State is not shared across workers or replicas and is cleared on process restart.
 - Qdrant and model gateways are external dependencies. The liveness endpoint checks process responsiveness; readiness checks required configuration only.
 - The Streamlit frontend and evaluation UI are separate processes. The Docker image contains only the API runtime.
 - No authentication, authorization, multi-tenancy, or distributed state is implemented.

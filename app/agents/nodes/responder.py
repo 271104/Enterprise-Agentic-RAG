@@ -44,7 +44,8 @@ def generate_node(state: AgentState):
 
         prompt = f"""
         You are a Senior Technical Architect.
-        Answer the question using the TECHNICAL CONTEXT provided.
+        Answer the question using the TECHNICAL CONTEXT provided. Each passage starts with
+        its SOURCE file name; mention the source files you relied on.
 
         TECHNICAL CONTEXT:
         {full_context}
