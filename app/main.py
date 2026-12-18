@@ -3,6 +3,7 @@
 from contextlib import asynccontextmanager
 import re
 from uuid import uuid4
+import warnings
 
 import logfire
 from fastapi import FastAPI, HTTPException, Request, Response
@@ -39,7 +40,12 @@ def conversation(thread_id: str):
 async def lifespan(_: FastAPI):
     """Initialize service integrations once and close clients on shutdown."""
     settings.validate_runtime()
-    logfire.configure(token=settings.logfire_token)
+    # distributed_tracing=True continues traces started by the Streamlit UI (rag-ui).
+    logfire.configure(
+        token=settings.logfire_token, service_name="rag-api", distributed_tracing=True
+    )
+    if settings.logfire_capture_content:
+        logfire.instrument_openai()  # planner and direct-Groq LLM calls: prompts, tokens
     initialize_rails()
     try:
         yield
@@ -50,6 +56,23 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(title="Enterprise Agentic RAG API", lifespan=lifespan)
+
+
+def _request_attributes(_request, attributes: dict) -> dict | None:
+    """Keep endpoint arguments (the question) out of traces unless content capture is on."""
+    if settings.logfire_capture_content:
+        return attributes
+    return {"errors": attributes["errors"]} if attributes.get("errors") else None
+
+
+# One span per HTTP request, with guardrail, planner, retrieval and LLM spans nested inside.
+# logfire.configure() runs later, in lifespan; spans go through Logfire's proxy tracer and are
+# exported once it has run, so the "not configured yet" warning does not apply here.
+with warnings.catch_warnings():
+    warnings.filterwarnings("ignore", message="Instrumentation will have no effect")
+    logfire.instrument_fastapi(
+        app, request_attributes_mapper=_request_attributes, excluded_urls="/health/.*"
+    )
 MAX_REQUEST_BYTES = 64 * 1024
 
 

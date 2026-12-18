@@ -63,6 +63,7 @@ def generate_node(state: AgentState):
                 messages=[{"role": "user", "content": prompt}], temperature=0.1
             )
             content = response.choices[0].message.content
+            logfire.info("LLM response received", model=getattr(response, "model", None))
             cache_status = extract_cache_status(response)
             is_cache_hit = cache_status == "HIT"
 

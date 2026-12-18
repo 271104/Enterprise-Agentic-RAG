@@ -16,8 +16,14 @@ class Settings:
     qdrant_url: str | None = os.getenv("QDRANT_CLUSTER_ENDPOINT")
     qdrant_api_key: str | None = os.getenv("QDRANT_API_KEY")
     qdrant_collection: str = os.getenv("QDRANT_COLLECTION", "enterprise_rag")
+    # Local mode: an on-disk Qdrant store used when no cluster endpoint is configured.
+    # Only one process can open it at a time (run ingestion before starting the API).
+    qdrant_local_path: str | None = os.getenv("QDRANT_LOCAL_PATH")
     groq_api_key: str | None = os.getenv("GROQ_API_KEY")
     portkey_api_key: str | None = os.getenv("PORTKEY_API_KEY")
+    # "portkey" routes LLM calls through the Portkey gateway (fallback, cache, retries);
+    # "groq" calls Groq's OpenAI-compatible API directly, for local runs without Portkey.
+    llm_gateway: str = os.getenv("LLM_GATEWAY", "portkey").lower()
     groq_slug: str = os.getenv("GROQ_SLUG", "rag")
     groq_slug_2: str = os.getenv("GROQ_SLUG_2", "brag")
     # Groq model IDs. Groq retires models periodically; override these without a code change.
@@ -33,6 +39,9 @@ class Settings:
         os.getenv("GUARD_FOLLOWUP_SIMILARITY_THRESHOLD", "0.45")
     )
     logfire_token: str | None = os.getenv("LOGFIRE_TOKEN")
+    # Record request arguments (the user's question) and LLM prompts, responses and token usage
+    # in Logfire traces. Off by default because they contain user questions and document text.
+    logfire_capture_content: bool = os.getenv("LOGFIRE_CAPTURE_CONTENT", "false").lower() == "true"
     langsmith_tracing: str = os.getenv("LANGSMITH_TRACING", "false")
     langsmith_api_key: str | None = os.getenv("LANGSMITH_API_KEY")
     langsmith_project: str = os.getenv("LANGSMITH_PROJECT", "enterprise-agentic-rag")
@@ -40,11 +49,13 @@ class Settings:
 
     def validate_runtime(self) -> None:
         """Raise a readable error when required runtime integrations are unconfigured."""
-        required = {
-            "QDRANT_CLUSTER_ENDPOINT": self.qdrant_url,
-            "PORTKEY_API_KEY": self.portkey_api_key,
-            "GROQ_API_KEY": self.groq_api_key,
-        }
+        required = {"GROQ_API_KEY": self.groq_api_key}
+        if not self.qdrant_local_path:
+            required["QDRANT_CLUSTER_ENDPOINT"] = self.qdrant_url
+        if self.llm_gateway == "portkey":
+            required["PORTKEY_API_KEY"] = self.portkey_api_key
+        elif self.llm_gateway != "groq":
+            raise RuntimeError("LLM_GATEWAY must be 'portkey' or 'groq'")
         if self.embedding_provider == "gemini":
             required["GEMINI_API_KEY"] = self.gemini_api_key
         elif self.embedding_provider != "local":

@@ -1,4 +1,5 @@
 import os
+import re
 import streamlit as st
 import requests
 import time
@@ -15,9 +16,13 @@ load_dotenv(dotenv_path=env_path)
 # Initialize Logfire
 try:
     token = os.getenv("LOGFIRE_TOKEN")
-    logfire.configure(token=token, send_to_logfire="if-token-present")
-    # logfire.instrument_requests() # Disabled due to OpenTelemetry bug on Windows: MeterProvider.get_meter() got multiple values for argument 'version'
-    LOGFIRE_STATUS = "Connected & Tracing" if token else "Local only (no LOGFIRE_TOKEN)"
+    # Credentials come from LOGFIRE_TOKEN or a .logfire/ credentials file (`logfire auth`).
+    has_credentials = bool(token) or os.path.exists(
+        os.path.join(".logfire", "logfire_credentials.json")
+    )
+    logfire.configure(token=token, service_name="rag-ui", send_to_logfire="if-token-present")
+    logfire.instrument_requests()  # propagates trace context so backend spans join UI traces
+    LOGFIRE_STATUS = "Connected & Tracing" if has_credentials else "Local only (no credentials)"
 except Exception as e:
     print(f"Logfire Init Error in UI: {e}")
     LOGFIRE_STATUS = f"Standby (Error: {e})"
@@ -32,6 +37,21 @@ st.set_page_config(
 
 # Guardrails, retrieval and generation can exceed a minute under provider rate limits.
 REQUEST_TIMEOUT_SECONDS = 120
+
+# Typewriter effect: reveal the answer in at most this many updates, so long answers
+# don't spend seconds re-rendering markdown once per character.
+STREAM_UPDATES = 60
+STREAM_DELAY_SECONDS = 0.02
+
+
+def stream_answer(placeholder, text: str) -> None:
+    words = re.split(r"(?<=\s)", text)
+    step = max(1, len(words) // STREAM_UPDATES)
+    for end in range(step, len(words), step):
+        placeholder.markdown("".join(words[:end]) + "▌")
+        time.sleep(STREAM_DELAY_SECONDS)
+    placeholder.markdown(text)
+
 
 # --- AVATARS ---
 AI_AVATAR = "🤖"
@@ -123,12 +143,6 @@ if prompt := st.chat_input("Ask about your documentation..."):
             answer_placeholder = st.empty()
             full_answer = data.get("answer", "No response.")
 
-            curr_text = ""
-            for char in full_answer:
-                curr_text += char
-                answer_placeholder.markdown(curr_text + "▌")
-                time.sleep(0.005)
-
-            answer_placeholder.markdown(full_answer)
+            stream_answer(answer_placeholder, full_answer)
             st.session_state.messages.append({"role": "assistant", "content": full_answer})
             logfire.info("✅ Chat cycle completed successfully.")
