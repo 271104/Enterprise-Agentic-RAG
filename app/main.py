@@ -66,9 +66,7 @@ class RequestBoundaryMiddleware:
         headers = {key.lower(): value for key, value in scope.get("headers", [])}
         supplied_id = headers.get(b"x-request-id", b"").decode("latin-1")
         request_id = (
-            supplied_id
-            if re.fullmatch(r"[A-Za-z0-9_.-]{1,128}", supplied_id)
-            else str(uuid4())
+            supplied_id if re.fullmatch(r"[A-Za-z0-9_.-]{1,128}", supplied_id) else str(uuid4())
         )
         scope.setdefault("state", {})["request_id"] = request_id
 
@@ -113,7 +111,7 @@ class RequestBoundaryMiddleware:
             {
                 "type": "http.response.start",
                 "status": 413,
-                "headers":[
+                "headers": [
                     (b"content-type", b"application/json"),
                     (b"content-length", str(len(payload)).encode("ascii")),
                 ],

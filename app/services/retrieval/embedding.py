@@ -55,8 +55,7 @@ def _embed_batch(batch: list[str]) -> list[list[float]]:
         except Exception as exc:
             message = str(exc).lower()
             retryable = any(
-                marker in message
-                for marker in ("429", "rate", "quota", "resource_exhausted")
+                marker in message for marker in ("429", "rate", "quota", "resource_exhausted")
             )
             if not retryable or attempt == 3:
                 raise
@@ -77,8 +76,6 @@ def embed_texts(texts: list[str]) -> list[list[float]]:
     _init()
     vectors: list[list[float]] = []
     for start in range(0, len(texts), BATCH_SIZE):
-        with logfire.span(
-            "Embed batch", provider=settings.embedding_provider, start=start
-        ):
+        with logfire.span("Embed batch", provider=settings.embedding_provider, start=start):
             vectors.extend(_embed_batch(texts[start : start + BATCH_SIZE]))
     return vectors

@@ -54,6 +54,7 @@ def test_query_rejects_oversized_body():
 
 def test_api_failure_does_not_return_internal_exception(monkeypatch):
     monkeypatch.setattr(main.logfire, "error", lambda *_args, **_kwargs: None)
+
     class BrokenAgent:
         def invoke(self, *_args, **_kwargs):
             raise RuntimeError("sensitive upstream detail")
@@ -74,7 +75,11 @@ class HistoryAgent(FakeAgent):
 
     def get_state(self, config):
         thread_id = config["configurable"]["thread_id"]
-        messages = [{"role": "user", "content": "earlier"}] if thread_id in self.threads_with_history else []
+        messages = (
+            [{"role": "user", "content": "earlier"}]
+            if thread_id in self.threads_with_history
+            else []
+        )
         return type("Snapshot", (), {"values": {"messages": messages}})()
 
 

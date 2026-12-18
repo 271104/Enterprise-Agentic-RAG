@@ -36,9 +36,7 @@ class Settings:
     langsmith_tracing: str = os.getenv("LANGSMITH_TRACING", "false")
     langsmith_api_key: str | None = os.getenv("LANGSMITH_API_KEY")
     langsmith_project: str = os.getenv("LANGSMITH_PROJECT", "enterprise-agentic-rag")
-    langsmith_endpoint: str = os.getenv(
-        "LANGSMITH_ENDPOINT", "https://api.smith.langchain.com"
-    )
+    langsmith_endpoint: str = os.getenv("LANGSMITH_ENDPOINT", "https://api.smith.langchain.com")
 
     def validate_runtime(self) -> None:
         """Raise a readable error when required runtime integrations are unconfigured."""
@@ -57,9 +55,7 @@ class Settings:
             )
         missing = [name for name, value in required.items() if not value]
         if missing:
-            raise RuntimeError(
-                "Missing required configuration: " + ", ".join(missing)
-            )
+            raise RuntimeError("Missing required configuration: " + ", ".join(missing))
 
 
 settings = Settings()

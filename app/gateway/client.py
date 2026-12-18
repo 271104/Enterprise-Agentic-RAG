@@ -12,20 +12,14 @@ from app.config import settings
 GATEWAY_CONFIG = {
     "strategy": {"mode": "fallback"},
     "cache": {"mode": "simple"},
-    "retry": {
-        "attempts": 2,
-        "on_status_codes": [429, 503]
-    },
+    "retry": {"attempts": 2, "on_status_codes": [429, 503]},
     "targets": [
         {"override_params": {"model": f"@{settings.groq_slug}/{settings.primary_model}"}},
         {"override_params": {"model": f"@{settings.groq_slug_2}/{settings.fallback_model}"}},
-    ]
+    ],
 }
 
-portkey_client = Portkey(
-    api_key=settings.portkey_api_key,
-    config=GATEWAY_CONFIG
-)
+portkey_client = Portkey(api_key=settings.portkey_api_key, config=GATEWAY_CONFIG)
 
 
 def get_langchain_llm(feature: str = "rag") -> ChatOpenAI:
@@ -47,13 +41,10 @@ def get_langchain_llm(feature: str = "rag") -> ChatOpenAI:
         default_headers=createHeaders(
             api_key=settings.portkey_api_key,
             config=GATEWAY_CONFIG,
-            metadata={
-                "feature": feature,
-                "_user": "rag-system",
-                "environment": "production"
-            }
-        )
+            metadata={"feature": feature, "_user": "rag-system", "environment": "production"},
+        ),
     )
+
 
 def extract_cache_status(response) -> str:
     """

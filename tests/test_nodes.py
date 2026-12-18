@@ -41,10 +41,17 @@ def test_responder_returns_answer(monkeypatch):
             choice = type("Choice", (), {"message": message})()
             return type("Response", (), {"choices": [choice]})()
 
-    fake_client = type("Client", (), {"chat": type("Chat", (), {"completions": FakeCompletions()})()})()
+    fake_client = type(
+        "Client", (), {"chat": type("Chat", (), {"completions": FakeCompletions()})()}
+    )()
     monkeypatch.setattr(responder, "portkey_client", fake_client)
     monkeypatch.setattr(responder, "extract_cache_status", lambda _: "MISS")
     result = responder.generate_node(
-        {"current_query": "CONVERSATIONAL", "messages": [{"role": "user", "content": "hi"}], "documents": [], "plan": []}
+        {
+            "current_query": "CONVERSATIONAL",
+            "messages": [{"role": "user", "content": "hi"}],
+            "documents": [],
+            "plan": [],
+        }
     )
     assert result["final_answer"] == "answer"

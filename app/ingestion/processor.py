@@ -18,6 +18,7 @@ from app.ingestion.chunking.splitter import chunk_text
 # Local folder where parsed + chunked JSON metadata is saved (replaces GCS processed bucket)
 PROCESSED_DATA_DIR = "processed_data"
 
+
 @lru_cache(maxsize=1)
 def get_qdrant_client() -> QdrantClient:
     if not settings.qdrant_url:
@@ -27,7 +28,11 @@ def get_qdrant_client() -> QdrantClient:
 
 def save_processed_locally(data: dict, source_type: str, filename: str) -> str:
     """Save parsed chunk metadata as JSON in processed_data/<source_type>/."""
-    if source_type in {".", ".."} or not source_type or os.path.basename(source_type) != source_type:
+    if (
+        source_type in {".", ".."}
+        or not source_type
+        or os.path.basename(source_type) != source_type
+    ):
         raise ValueError("source_type must be a single path component")
     filename = os.path.basename(filename)
     folder = os.path.join(PROCESSED_DATA_DIR, source_type)
@@ -52,6 +57,7 @@ def process_file(file_path: str, filename: str, source_type: str) -> bool:
                 full_text = parse_text(file_path)
             elif ext in ("docx", "pptx"):
                 from app.ingestion.loaders.office import parse_office
+
                 full_text = parse_office(file_path)
             else:
                 logfire.warning(f"Skipping unsupported file type: {filename}")
@@ -124,7 +130,6 @@ def run_universal_ingestion(base_dir: str, explicit_source_type: str = None, wip
     Pass --wipe to drop and recreate the Qdrant collection before ingestion.
     """
     with logfire.span("Universal Ingestion Started", base_directory=base_dir):
-
         # Wipe collection if requested
         if wipe:
             with logfire.span("Wiping Collection"):
@@ -144,16 +149,10 @@ def run_universal_ingestion(base_dir: str, explicit_source_type: str = None, wip
                     distance=models.Distance.COSINE,
                 ),
             )
-            logfire.info(
-                f"Created collection '{settings.qdrant_collection}' "
-                f"({dim}-dim, Cosine)."
-            )
+            logfire.info(f"Created collection '{settings.qdrant_collection}' ({dim}-dim, Cosine).")
 
         # Route to sub-folders or treat the whole dir as one source
-        subdirs = [
-            d for d in os.listdir(base_dir)
-            if os.path.isdir(os.path.join(base_dir, d))
-        ]
+        subdirs = [d for d in os.listdir(base_dir) if os.path.isdir(os.path.join(base_dir, d))]
 
         if not subdirs:
             if explicit_source_type:
@@ -161,8 +160,10 @@ def run_universal_ingestion(base_dir: str, explicit_source_type: str = None, wip
             else:
                 base_name = os.path.basename(os.path.normpath(base_dir)).lower()
                 source_type = (
-                    "true" if "true" in base_name
-                    else "noisy" if "noisy" in base_name
+                    "true"
+                    if "true" in base_name
+                    else "noisy"
+                    if "noisy" in base_name
                     else "general"
                 )
             logfire.info(f"No sub-folders found — processing '{base_dir}' as '{source_type}'.")
@@ -170,8 +171,10 @@ def run_universal_ingestion(base_dir: str, explicit_source_type: str = None, wip
         else:
             for subdir in subdirs:
                 source_type = (
-                    "true" if "true" in subdir.lower()
-                    else "noisy" if "noisy" in subdir.lower()
+                    "true"
+                    if "true" in subdir.lower()
+                    else "noisy"
+                    if "noisy" in subdir.lower()
                     else subdir
                 )
                 process_directory(os.path.join(base_dir, subdir), source_type)

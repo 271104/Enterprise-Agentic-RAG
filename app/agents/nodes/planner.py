@@ -5,6 +5,7 @@ import logfire
 # Portkey-backed LLM: fallback + cache + retry — same .invoke() interface as ChatGroq
 _llm = None
 
+
 def planner_node(state: AgentState):
     """
     The Planner determines if a search is needed based on the ENTIRE conversation.
@@ -14,9 +15,9 @@ def planner_node(state: AgentState):
     for msg in state["messages"][:-1]:
         role = "User" if msg["role"] == "user" else "Assistant"
         history += f"{role}: {msg['content']}\n"
-    
+
     user_message = state["messages"][-1]["content"] if state["messages"] else ""
-    
+
     prompt = f"""
     You are an intelligent Assistant Planner. 
     Analyze the conversation history and the latest user message.
@@ -37,20 +38,20 @@ def planner_node(state: AgentState):
     global _llm
     if _llm is None:
         _llm = get_langchain_llm(feature="planner")
-    
+
     with logfire.span("🧠 Planner Decision"):
         decision = _llm.invoke(prompt).content.strip()
         logfire.info("Intent classified", conversational=decision == "CONVERSATIONAL")
-    
+
     if decision == "CONVERSATIONAL":
         return {
             "current_query": "CONVERSATIONAL",
             "status": "Handling conversationally (using memory)...",
-            "plan": ["Intent: Conversational/Memory", "Retrieval: Skipped"]
+            "plan": ["Intent: Conversational/Memory", "Retrieval: Skipped"],
         }
-    
+
     return {
         "current_query": decision,
         "status": f"Technical research needed. Searching for: {decision}",
-        "plan": ["Intent: Technical", f"Search Term: {decision}"]
+        "plan": ["Intent: Technical", f"Search Term: {decision}"],
     }

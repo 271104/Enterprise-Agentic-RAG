@@ -4,7 +4,9 @@ from app.services.retrieval import qdrant_service
 def test_qdrant_search_shapes_payload(monkeypatch):
     class FakeClient:
         def query_points(self, **_kwargs):
-            point = type("Point", (), {"payload": {"text": "doc", "source": "file"}, "score": 0.8})()
+            point = type(
+                "Point", (), {"payload": {"text": "doc", "source": "file"}, "score": 0.8}
+            )()
             return type("Result", (), {"points": [point]})()
 
     monkeypatch.setattr(qdrant_service, "get_qdrant_client", lambda: FakeClient())

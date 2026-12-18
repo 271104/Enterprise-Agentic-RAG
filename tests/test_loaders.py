@@ -12,8 +12,7 @@ def test_text_loader_reads_utf8(tmp_path):
 def test_html_loader_removes_script_and_style(tmp_path):
     source = tmp_path / "sample.html"
     source.write_text(
-        "<html><body><h1>Useful</h1><script>secret()</script>"
-        "<style>.x{}</style></body></html>",
+        "<html><body><h1>Useful</h1><script>secret()</script><style>.x{}</style></body></html>",
         encoding="utf-8",
     )
     result = parse_html(str(source))
