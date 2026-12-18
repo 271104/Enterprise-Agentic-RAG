@@ -22,7 +22,7 @@ flowchart LR
 ## Query path
 
 1. FastAPI validates the request, assigns a request ID, and creates a UUID conversation ID if `thread_id` was omitted.
-2. NeMo Guardrails evaluates the input. A matched canned rail response returns without invoking the graph.
+2. NeMo Guardrails classifies the input by embedding similarity to the example utterances in `app/guardrails/colang_rules.py` (no LLM call at the gate). Greeting, capability, farewell, off-topic, jailbreak and harmful-request intents return a canned response without invoking the graph. Only an explicit in-scope classification proceeds; a guardrail error or unexpected output blocks the request (fail closed). Follow-ups in a conversation that already has history are checked with a stricter match threshold, because short context-dependent requests are otherwise misclassified.
 3. LangGraph plans from the conversation checkpoint. Technical requests use the selected embedding provider, query Qdrant, rerank up to five passages, and call the responder. Conversational requests skip retrieval.
 4. The responder calls Portkey, which is configured with a primary and fallback Groq route.
 5. The API returns a typed JSON response. Exceptions produce a generic 502 response; the server log records the request ID and exception type.
@@ -47,7 +47,7 @@ flowchart LR
 | `app/agents/graph.py` | LangGraph nodes, routing, and in-memory checkpoint |
 | `app/agents/nodes/` | Planner, retrieval, and response generation |
 | `app/gateway/client.py` | Portkey client and model route configuration |
-| `app/guardrails/` | NeMo rails and response indicators |
+| `app/guardrails/` | NeMo rails, intent examples and canned responses |
 | `app/ingestion/` | File parsing, chunking, and Qdrant ingestion |
 | `app/services/retrieval/` | Embeddings, Qdrant queries, and reranking |
 | `evals/` | Golden datasets, live API calls, and metric UI |

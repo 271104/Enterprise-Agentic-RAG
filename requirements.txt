@@ -50,8 +50,7 @@ portkey-ai                  # Portkey Gateway for unified LLM routing, fallbacks
 ragas                       # RAG-specific evaluation metrics (Faithfulness, Relevancy, Recall)
 
 # --- EMBEDDINGS (SENTENCE TRANSFORMERS) ---
-sentence-transformers       # Used by FlashRank reranker internally
-langchain-google-vertexai
+sentence-transformers       # Local embeddings (EMBEDDING_PROVIDER=local) and RAGAS
 
 # Development and evaluation tooling
 pytest

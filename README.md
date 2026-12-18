@@ -72,7 +72,7 @@ docs/      Setup, API, operations, evaluation and deployment guides
 
 ## Environment setup
 
-Copy `.env.example` to `.env` and set the required values. `.env` is ignored by Git; never commit credentials. Required backend settings are `QDRANT_CLUSTER_ENDPOINT`, `PORTKEY_API_KEY`, `GROQ_API_KEY`, and, with the default embedding provider, `GEMINI_API_KEY`. Configure the Portkey aliases `rag` and `brag` with the primary and fallback Groq routes. `LOGFIRE_TOKEN` and LangSmith variables are optional. Set `LANGSMITH_TRACING=false` unless tracing is intentionally enabled.
+Copy `.env.example` to `.env` and set the required values. `.env` is ignored by Git; never commit credentials. Required backend settings are `QDRANT_CLUSTER_ENDPOINT`, `PORTKEY_API_KEY`, `GROQ_API_KEY`, and, with the default embedding provider, `GEMINI_API_KEY`. Configure the Portkey aliases `rag` and `brag` with the primary and fallback Groq routes. Groq model IDs are set by `GROQ_PRIMARY_MODEL` and `GROQ_FALLBACK_MODEL` (defaults `openai/gpt-oss-120b` and `openai/gpt-oss-20b`); Groq retires models periodically, so check the IDs your key can use. `LOGFIRE_TOKEN` and LangSmith variables are optional. Set `LANGSMITH_TRACING=false` unless tracing is intentionally enabled.
 
 ## Installation
 
@@ -166,7 +166,7 @@ Tests mock external services and do not require paid API credentials. CI also au
 - This sample has no authentication, authorization, or tenant isolation. Do not expose it to untrusted networks without adding and reviewing an access-control design.
 - Treat prompts, source documents, model traffic, and optional traces as potentially sensitive. Review provider data handling and disable tracing where inappropriate.
 - Keep `.env` and credentials out of Git; rotate any credential that was accidentally exposed.
-- The guardrails are a model-assisted filter, not a security boundary.
+- The guardrails are an embedding-similarity filter, not a security boundary. They fail closed on errors; tune `GUARD_SIMILARITY_THRESHOLD`, `GUARD_FOLLOWUP_SIMILARITY_THRESHOLD` and the intent examples against your own traffic. Follow-ups in an existing conversation need a closer match before a rail fires, so off-topic requests mid-conversation are more likely to reach the model.
 - Review the sample corpus’ redistribution rights before publishing or redistributing it. See [SECURITY.md](SECURITY.md).
 - No project license has been selected pending source and data rights review; see [LICENSING.md](LICENSING.md).
 

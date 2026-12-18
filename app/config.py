@@ -20,6 +20,18 @@ class Settings:
     portkey_api_key: str | None = os.getenv("PORTKEY_API_KEY")
     groq_slug: str = os.getenv("GROQ_SLUG", "rag")
     groq_slug_2: str = os.getenv("GROQ_SLUG_2", "brag")
+    # Groq model IDs. Groq retires models periodically; override these without a code change.
+    primary_model: str = os.getenv("GROQ_PRIMARY_MODEL", "openai/gpt-oss-120b")
+    fallback_model: str = os.getenv("GROQ_FALLBACK_MODEL", "openai/gpt-oss-20b")
+    guard_model: str = os.getenv("GUARD_MODEL", "openai/gpt-oss-20b")
+    # Minimum embedding similarity for a guardrail intent match; below it the message is treated
+    # as in scope. The first message of a conversation uses a low value (nearest example wins);
+    # follow-ups in a conversation with history use a higher one, because short context-dependent
+    # requests ("put that in a table") otherwise land near unrelated block examples.
+    guard_similarity_threshold: float = float(os.getenv("GUARD_SIMILARITY_THRESHOLD", "0.3"))
+    guard_followup_similarity_threshold: float = float(
+        os.getenv("GUARD_FOLLOWUP_SIMILARITY_THRESHOLD", "0.45")
+    )
     logfire_token: str | None = os.getenv("LOGFIRE_TOKEN")
     langsmith_tracing: str = os.getenv("LANGSMITH_TRACING", "false")
     langsmith_api_key: str | None = os.getenv("LANGSMITH_API_KEY")

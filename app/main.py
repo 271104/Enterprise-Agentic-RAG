@@ -18,10 +18,19 @@ def initialize_rails() -> None:
     initialize()
 
 
-def guard(message: str):
+def guard(message: str, follow_up: bool = False):
     from app.guardrails.rails import guard as check
 
-    return check(message)
+    return check(message, follow_up=follow_up)
+
+
+def has_conversation_history(thread_id: str) -> bool:
+    """Return True when the checkpointer already holds messages for this thread."""
+    get_state = getattr(rag_agent, "get_state", None)
+    if get_state is None:
+        return False
+    snapshot = get_state({"configurable": {"thread_id": thread_id}})
+    return bool((snapshot.values or {}).get("messages"))
 
 
 @asynccontextmanager
@@ -169,7 +178,8 @@ def query(request: QueryRequest, http_request: Request):
     request_id = http_request.state.request_id
 
     try:
-        rail_fired, rail_response = guard(q)
+        follow_up = bool(request.thread_id) and has_conversation_history(thread_id)
+        rail_fired, rail_response = guard(q, follow_up=follow_up)
         if rail_fired:
             logfire.info("Request blocked by guardrails", request_id=request_id)
             return QueryResponse(

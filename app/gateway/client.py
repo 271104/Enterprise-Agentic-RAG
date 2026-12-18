@@ -6,7 +6,7 @@ from app.config import settings
 
 
 # Production gateway config:
-#   - Fallback: primary @rag/llama-3.3-70b-versatile → @brag/llama-3.1-8b-instant on failure
+#   - Fallback: primary @rag/<GROQ_PRIMARY_MODEL> → @brag/<GROQ_FALLBACK_MODEL> on failure
 #   - Cache: semantic mode (requires Portkey Enterprise — silently falls back to simple on free/starter)
 #   - Retry: 2 attempts on rate limit / server error before triggering the fallback target
 GATEWAY_CONFIG = {
@@ -17,8 +17,8 @@ GATEWAY_CONFIG = {
         "on_status_codes": [429, 503]
     },
     "targets": [
-        {"override_params": {"model": f"@{settings.groq_slug}/llama-3.3-70b-versatile"}},
-        {"override_params": {"model": f"@{settings.groq_slug_2}/llama-3.1-8b-instant"}},
+        {"override_params": {"model": f"@{settings.groq_slug}/{settings.primary_model}"}},
+        {"override_params": {"model": f"@{settings.groq_slug_2}/{settings.fallback_model}"}},
     ]
 }
 
@@ -42,7 +42,7 @@ def get_langchain_llm(feature: str = "rag") -> ChatOpenAI:
     return ChatOpenAI(
         api_key=settings.portkey_api_key,
         base_url=PORTKEY_GATEWAY_URL,
-        model=f"@{settings.groq_slug}/llama-3.3-70b-versatile",
+        model=f"@{settings.groq_slug}/{settings.primary_model}",
         temperature=0,
         default_headers=createHeaders(
             api_key=settings.portkey_api_key,
