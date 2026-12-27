@@ -2,6 +2,12 @@
 
 A reference implementation of a document question-answering service using FastAPI, LangGraph, NeMo Guardrails, Portkey, Groq, Gemini embeddings, Qdrant, and FlashRank. It includes a Streamlit chat UI and an evaluation UI. This repository is an engineering example; it has not been independently assessed or certified for production use.
 
+## Credits
+
+This project is based on [d-hackmt/8hr-MARATHON](https://github.com/d-hackmt/8hr-MARATHON) by divesh phd. The original work includes the LangGraph agent, guardrails, model gateway, Qdrant retrieval, FlashRank reranking and the RAGAS evaluation suite with its test questions.
+
+Changes in this repository include configurable Groq models, guardrails that block requests when a check fails, off-topic routing in the planner, overlapping chunks, source file names in answers, conversation memory limits, a local demo mode, CI checks and offline tests.
+
 ## License
 
 This project is licensed under the MIT License. See [LICENSE](LICENSE) for the full text.
