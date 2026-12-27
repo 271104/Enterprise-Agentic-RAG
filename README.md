@@ -10,7 +10,7 @@ Changes in this repository include configurable Groq models, guardrails that blo
 
 ## License
 
-This project is licensed under the MIT License. See [LICENSE](LICENSE) for the full text.
+This repository currently has no license. It is based on a project that does not include one, so no reuse rights are granted here. See [LICENSING.md](LICENSING.md).
 
 ## Problem statement
 
